@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.4.1
+- Long battle messages wrap onto a second line instead of running past the player's half. The event notice grows upward, so its last line stays just above the HP gauge.
+- Officers' lines longer than `TalkTextWidth` (1000 HUD units) wrap too. `TalkTextWidth` and `BarMargin` (side margin of the event notices) are at the top of `Scripts\main.lua`.
+
 ## 1.4.0
 - Battle message bars in side-by-side mode: the event notices and the officers' lines (with portrait) used to be one bar across the middle of the screen. Now each player gets their own bar in their half, just above their HP gauge. Both players see the same messages: the game has a single message queue.
 - The bars show only the text (and the portrait): no background, no flashing, no slide animations, just a quick fade in and out.

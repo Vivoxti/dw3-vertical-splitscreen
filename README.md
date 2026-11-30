@@ -16,7 +16,7 @@ A [UE4SS](https://github.com/UE4SS-RE/RE-UE4SS) Lua mod that makes the local 2-p
 - **Per-player wider view** (side-by-side mode only): each player can widen their FOV by 0–50%. It works on top of the game's camera, so zooms during musou attacks keep working. Cutscenes are untouched.
 - **Per-player HUD scale** (50–200%) for the own HP gauge, the strong enemy's gauge and the minimap block, in both split modes.
 - **Smaller overhead gauges** (30–100%): the HP bars and names above officers' and soldiers' heads, one value for both players.
-- **Message bars per player** (side-by-side mode): the battle notices and officers' lines get one bar per player in their half, just above their HP gauge, text only, with a quick fade instead of the game's animations.
+- **Message bars per player** (side-by-side mode): the battle notices and officers' lines get one bar per player in their half, just above their HP gauge, text only, with a quick fade instead of the game's animations. Long messages wrap onto a second line.
 - **In-game settings menu** on three keys, shown in the player's half of the screen.
 - All settings are remembered between sessions.
 - No game files are modified.

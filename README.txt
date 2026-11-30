@@ -1,5 +1,5 @@
 Vertical Split Screen - DYNASTY WARRIORS 3: Complete Edition Remastered
-Version 1.4.0
+Version 1.4.1
 
 ABOUT
 Local 2-player co-op/versus splits the screen top/bottom by default, which wastes

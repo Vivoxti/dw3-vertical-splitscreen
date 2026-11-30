@@ -6,7 +6,7 @@
 -- They are saved to settings.txt next to this mod. Requires UE4SS.
 
 local MOD_NAME = "VerticalSplit"
-local VERSION = "1.4.0"
+local VERSION = "1.4.1"
 
 local Config = {
     VerticalSplit = true,  -- default mode when settings.txt doesn't exist yet
@@ -42,6 +42,8 @@ local Config = {
     BarGap = 8,
     BarFallbackY = 0.8, -- bar position in screen height if the HP gauge can't be measured
     TalkWidth = 1300,   -- width of the officers' lines (portrait + text); shrunk if the half is narrower
+    TalkTextWidth = 1000, -- an officer's line longer than this wraps onto the next line
+    BarMargin = 0.03,   -- event notices wrap this far (share of the half's width) from each side of the half
     BarFadeSeconds = 0.15, -- fade in / out time of the message text (no background, no other animation)
 
     HintSeconds = 3,
@@ -675,6 +677,64 @@ local function hideOriginal(b)
     end
 end
 
+-- Long messages wrap onto a second line. These are set before the copy is built: Slate takes them
+-- from the widget then. Returns how many text widgets took them.
+local function prepWrap(copy, name)
+    local done = 0
+    for _, e in ipairs(flatten(copy)) do
+        local w = e.w
+        if not e.base and (isA(w, "/Script/UMG.RichTextBlock") or isA(w, "/Script/UMG.TextBlock")) then
+            local ok = try(function()
+                if name == "BP_talk" then
+                    w.WrapTextAt = Config.TalkTextWidth -- its box sizes itself to the text: wrap at a fixed width
+                else
+                    w.AutoWrapText = true -- wraps at the width of its box (the player's half)
+                    w.Justification = 1   -- centered lines
+                end
+                return true
+            end)
+            if ok then done = done + 1 end
+        end
+    end
+    return done
+end
+
+-- the event notice's text boxes: fixed height, centered on the bar
+local function textBoxes(copy)
+    local list = {}
+    for _, e in ipairs(flatten(copy)) do
+        local slot = not e.base and nameOf(e.w):find("^Contents") and prop(e.w, "Slot")
+        if valid(slot) and classOf(slot) == "CanvasPanelSlot" and not slot.bAutoSize then
+            local ld = slot.LayoutData
+            list[#list + 1] = { w = e.w, slot = slot,
+                anchors = { Minimum = { X = ld.Anchors.Minimum.X, Y = ld.Anchors.Minimum.Y },
+                            Maximum = { X = ld.Anchors.Maximum.X, Y = ld.Anchors.Maximum.Y } },
+                align = { X = ld.Alignment.X, Y = ld.Alignment.Y },
+                top = ld.Offsets.Top, height = ld.Offsets.Bottom }
+        end
+    end
+    return list
+end
+
+-- A text box grows upward when its text wraps, so the last line stays where a single line was.
+-- The text's own size is known from the frame after it is set; the copy is still nearly clear then.
+local function fitBoxes(b, i)
+    local m = b.margin or 0
+    for _, x in ipairs(b.boxes and b.boxes[i] or {}) do
+        local d = try(function() return x.w:GetDesiredSize() end)
+        local h = math.max(x.height, d and d.Y or 0)
+        if not (x.h and near(x.h, h) and x.m == m) then
+            x.h, x.m = h, m
+            setCanvasLayout(x.slot, {
+                Anchors = x.anchors,
+                Offsets = { Left = m, Top = x.top + (1 - x.align.Y) * (x.height - h), Right = m, Bottom = h },
+                Alignment = x.align,
+                AutoSize = false,
+            })
+        end
+    end
+end
+
 local function updateBar(b, dt)
     hideOriginal(b)
     for _, c in ipairs(b.copies) do
@@ -699,9 +759,10 @@ local function updateBar(b, dt)
     b.alpha = alpha
     if alpha == 0 then b.key = nil end
     local vis = alpha > 0 and BAR_HIT_TEST_INVISIBLE or BAR_COLLAPSED
-    for _, c in ipairs(b.copies) do
+    for i, c in ipairs(b.copies) do
         if c:GetVisibility() ~= vis then c:SetVisibility(vis) end
         if not near(c.RenderOpacity, alpha) then c:SetRenderOpacity(alpha) end
+        if alpha > 0 then fitBoxes(b, i) end
     end
 end
 
@@ -732,6 +793,7 @@ local function PlaceBars(force)
     local ys = { gaugeTop(1), gaugeTop(2) }
     local talkScale = half and math.min(1, half * 0.96 / Config.TalkWidth) or 1
     for name, b in pairs(Bars) do
+        b.margin = half and math.floor(half * Config.BarMargin + 0.5) or 0
         for i, slot in ipairs(b.slots or {}) do
             local y = ys[i]
             if valid(slot) and (force or not b.placed[i] or math.abs(b.placed[i] - y) > 0.002) then
@@ -785,8 +847,11 @@ local function makeBar(hud, root, name, orig)
     local b = { hud = fullName(hud), orig = orig, copies = {}, slots = {}, pairs = {}, placed = {}, alpha = 0,
         all = findNamed(orig, "All"), contents = findNamed(orig, "Contents"),
         origOffset = near(t.Y, ORIG_HIDE_Y) and { X = 0, Y = 0 } or { X = t.X, Y = t.Y } }
+    b.boxes = {}
+    local wraps = 0
     for i = 1, 2 do
         local copy = createCopy(hud, orig)
+        if copy then wraps = prepWrap(copy, name) end
         local slot = copy and root:AddChildToCanvas(copy)
         local pl = valid(slot) and makePairs(orig, copy)
         if not pl then
@@ -803,9 +868,10 @@ local function makeBar(hud, root, name, orig)
         local ok, err = pcall(syncCopy, pl) -- hides the background right away
         if not ok then log("%s: %s", name, tostring(err)) end
         b.copies[i], b.slots[i], b.pairs[i] = copy, slot, pl
+        b.boxes[i] = textBoxes(copy)
     end
     hideOriginal(b)
-    log("%s: per-player copies made (%d widgets each)", name, #b.pairs[1])
+    log("%s: per-player copies made (%d widgets each, %d texts wrap)", name, #b.pairs[1], wraps)
     return b
 end
 
